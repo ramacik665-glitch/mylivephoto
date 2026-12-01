@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#263b9b">
+<link rel="manifest" href="manifest.webmanifest">
+<title>My Live Photo</title>
+<style>
+:root{color-scheme:dark;--blue:#263b9b;--panel:#171d30;--muted:#aab4d0}
+*{box-sizing:border-box}body{margin:0;background:#0c1020;color:white;font:16px system-ui,sans-serif}
+header{padding:18px 20px;background:var(--blue);font-size:22px;font-weight:700}
+main{max-width:620px;margin:auto;padding:16px}
+.preview{position:relative;background:#05070c;border-radius:18px;overflow:hidden;aspect-ratio:3/4;display:grid;place-items:center}
+video#camera{width:100%;height:100%;object-fit:cover}
+.hint{position:absolute;bottom:12px;background:#0009;padding:7px 12px;border-radius:20px;font-size:13px}
+.controls{display:flex;gap:10px;margin:14px 0}
+button{border:0;border-radius:14px;padding:14px 12px;font-weight:700;font-size:15px;background:#fff;color:#17204a;flex:1}
+button.primary{background:#ffcf4a;color:#211800}button:disabled{opacity:.45}
+.status{color:var(--muted);font-size:13px;min-height:20px}
+.card{background:var(--panel);border-radius:16px;padding:14px;margin-top:14px}
+.card h2{font-size:17px;margin:0 0 10px}
+#result{width:100%;border-radius:12px;background:#05070c;max-height:360px}
+.small{font-size:12px;color:var(--muted);line-height:1.5}
+a{color:#b9caff}
+</style>
+</head>
+<body>
+<header>My Live Photo</header>
+<main>
+  <div class="preview">
+    <video id="camera" autoplay muted playsinline></video>
+    <div class="hint" id="hint">Pratinjau kamera</div>
+  </div>
+  <div class="controls">
+    <button id="start">Aktifkan kamera</button>
+    <button class="primary" id="capture" disabled>● Foto Live</button>
+  </div>
+  <div class="status" id="status">Tekan “Aktifkan kamera” dan izinkan akses kamera.</div>
+  <section class="card">
+    <h2>Hasil Live Photo</h2>
+    <video id="result" controls playsinline hidden></video>
+    <img id="still" alt="Foto hasil" hidden style="width:100%;border-radius:12px">
+    <div class="small" id="empty">Hasil foto dan klip gerakan akan muncul di sini.</div>
+    <div class="controls">
+      <button id="saveVideo" disabled>Simpan video</button>
+      <button id="savePhoto" disabled>Simpan foto</button>
+    </div>
+  </section>
+  <p class="small">Versi awal: mengambil foto diam dan klip gerakan singkat (sekitar 3 detik) setelah tombol ditekan. Ini prototipe web, belum format Apple Live Photo.</p>
+</main>
+<script>
+const cam=document.querySelector('#camera'), start=document.querySelector('#start'), capture=document.querySelector('#capture');
+const statusEl=document.querySelector('#status'), result=document.querySelector('#result'), still=document.querySelector('#still');
+const saveVideo=document.querySelector('#saveVideo'), savePhoto=document.querySelector('#savePhoto'), empty=document.querySelector('#empty'), hint=document.querySelector('#hint');
+let stream=null, videoBlob=null, photoBlob=null;
+start.onclick=async()=>{
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:true});
+  cam.srcObject=stream; capture.disabled=false; start.disabled=true;
+  statusEl.textContent='Kamera aktif. Tekan Foto Live untuk mengambil foto dan klip gerakan.';
+ }catch(e){statusEl.textContent='Kamera tidak bisa dibuka: '+e.message+'. Pastikan situs dibuka melalui HTTPS dan izin kamera diberikan.';}
+};
+capture.onclick=async()=>{
+ if(!stream)return;
+ capture.disabled=true; statusEl.textContent='Mengambil foto dan merekam gerakan...';
+ const canvas=document.createElement('canvas');canvas.width=cam.videoWidth;canvas.height=cam.videoHeight;
+ canvas.getContext('2d').drawImage(cam,0,0);
+ photoBlob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+ still.src=URL.createObjectURL(photoBlob);still.hidden=false;
+ const chunks=[];
+ let recorder;
+ try{recorder=new MediaRecorder(stream);}
+ catch(e){statusEl.textContent='Perekam video tidak didukung browser ini.';capture.disabled=false;return;}
+ recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+ recorder.onstop=()=>{
+  videoBlob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});
+  result.src=URL.createObjectURL(videoBlob);result.hidden=false;empty.hidden=true;
+  saveVideo.disabled=false;savePhoto.disabled=false;capture.disabled=false;
+  statusEl.textContent='Selesai! Foto dan klip gerakan sudah dibuat.';
+ };
+ recorder.start();
+ setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},3000);
+};
+function download(blob,name){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+saveVideo.onclick=()=>videoBlob&&download(videoBlob,'MyLivePhoto.webm');
+savePhoto.onclick=()=>photoBlob&&download(photoBlob,'MyLivePhoto.jpg');
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
